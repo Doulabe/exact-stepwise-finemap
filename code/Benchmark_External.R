@@ -18,7 +18,6 @@
 #     4. Apply the selection methods at top-K (or with adaptive stopping) and
 #        compute the metrics.
 #
-#   Metrics: M, K, precision, recall, F1, FDR, runtime (seconds).
 #
 # Usage:
 #   Rscript Benchmark_External.R \
