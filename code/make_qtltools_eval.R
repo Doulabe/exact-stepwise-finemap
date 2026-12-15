@@ -6,9 +6,9 @@
 # Evaluates the QTLtools conditional selections (run_qtltools_geuvadis100.R)
 # with the replication machinery of the main analysis: LD-aware credit in YRI
 # under the nominal test and under the per-window permutation threshold (same
-# seeds as add_ldaware_replication.R, so the thresholds are identical to those
-# of Table 9), plus the redundancy diagnostics (distinct LD clusters, mean
-# within-selection |r|, cluster-level replication).
+# seeds as add_ldaware_replication.R, so the thresholds are identical), plus
+# the redundancy diagnostics (distinct LD clusters, mean within-selection |r|,
+# cluster-level replication).
 #
 # Usage (from code/):
 #   Rscript make_qtltools_eval.R --out ../results_qtltools_eval.rds

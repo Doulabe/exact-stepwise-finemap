@@ -5,29 +5,30 @@ prior-informed stepwise SNP prioritization"*.
 
 The method is a forward stepwise variable-selection framework for fine-mapping.
 At each step it scores every candidate SNP, conditional on the SNPs already
-selected, by a **local posterior inclusion score** that combines a per-SNP prior
+selected, by a **stepwise posterior score**. The score combines a per-SNP prior
 weight with the **exact finite-sample distribution** of a Wald, Score or joint
-Multiple-SNP statistic, which accounts for the variability of the
-residual-variance estimate that the usual normal and chi-square approximations
-treat as fixed. For the joint statistic, the prior-integrated score is computed
-exactly, as a convergent mixture of central densities truncated with a
-guaranteed error bound (`--multiple_exact TRUE`; a Monte-Carlo average is used
-otherwise). Six in-house variants are studied:
+statistic, which accounts for the variability of the residual-variance estimate
+that the usual normal and chi-square approximations treat as fixed. The prior
+integral is computed in closed form for NaW and ExW, by adaptive Gauss-Hermite
+quadrature for AsW and AsS, and as a convergent mixture of central densities
+truncated with a guaranteed error bound for NaM and ExM (`--multiple_exact TRUE`).
+Six variants are studied:
 
 | Code | Method | Family |
 |------|--------|--------|
-| NaW | Naive Wald | single-SNP, normal approx. with fixed variance |
+| NaW | Naive Wald | single-SNP, normal approximation with fixed variance |
 | AsW | Asymptotic Wald | single-SNP, large-sample |
 | ExW | Exact Wald | single-SNP, exact non-central *t* |
 | AsS | Asymptotic Score | single-SNP, score test |
-| NaM | Naive Multiple | joint (Multiple-SNP), non-central chi-square |
+| NaM | Naive Multiple | joint, non-central chi-square |
 | ExM | Exact Multiple | joint, exact non-central *F* |
 
-They are compared with **SuSiE**, **varbvs**, **LASSO**, **CARMA**, **FINEMAP**
-and a spike-and-slab MCMC sampler (**BayesC**, via BGLR) on a synthetic
-block-AR(1) LD design, a single-locus design, a semi-synthetic design built
-on real GEUVADIS cis windows, and a cis-eQTL application to GEUVADIS gene
-expression (European discovery, Yoruba replication).
+They are compared with **SuSiE** run with the same prior weights on a synthetic
+block-AR(1) LD design and on a semi-synthetic design built on real GEUVADIS cis
+windows, and with SuSiE and the conditional cis scan of **QTLtools** in a cis-eQTL
+application to GEUVADIS gene expression (European discovery, Yoruba replication).
+Each method is evaluated at a fixed selection size and under stopping rules
+(adjusted R², BIC, eBIC and posterior thresholds).
 
 ---
 
@@ -38,220 +39,205 @@ expression (European discovery, Yoruba replication).
 ├── README.md
 ├── LICENSE                     # MIT
 ├── install_dependencies.R      # installs all required R packages
-├── run_all.sh                  # convenience orchestrator (smoke run)
+├── run_all.sh                  # smoke run
 └── code/                       # all scripts (run FROM this directory)
-    ├── Load_packages.R         # package-loading helper
+    ├── Load_packages.R
     │
-    ├── # --- function libraries (sourced by the scripts below) ---
-    ├── Test_statistics_functions_optimized.R          # NaW/AsW/ExW/AsS/NaM/ExM (fixed K), exact prior integrals
-    ├── Test_statistics_functions_Criteria_optimized.R # the same under stopping criteria
-    ├── External_Comparators.R                         # SuSiE / varbvs / LASSO / CARMA / CARMA_p / FINEMAP / BayesC, metrics
+    ├── # --- function libraries ---
+    ├── Test_statistics_functions_optimized.R          # the six scores at fixed K, prior integrals
+    ├── Test_statistics_functions_Criteria_optimized.R # the same under stopping rules
+    ├── External_Comparators.R                         # SuSiE wrapper, metrics
     ├── Generate_XY_realistic.R                        # synthetic AR(1) genotypes and phenotypes
     │
-    ├── # --- simulations (produce results_*.rds in the repository root) ---
-    ├── Benchmark_External.R          # synthetic AR(1) design (m = 5,000), fixed or adaptive K
-    ├── run_synth_n80.sh              # the same design at small n (finite-sample gain)
-    ├── Benchmark_Locus_Sim.R         # single-locus design (adds CARMA / CARMA_p / FINEMAP)
-    ├── merge_carma_prior_locus.R     # merge the prior-aware CARMA_p arm into results_locus_sim_*.rds
-    ├── Robustness_Checks.R           # exact versus Monte-Carlo scores, greedy penalty under extreme LD
+    ├── # --- synthetic AR(1) design ---
+    ├── Benchmark_External.R          # one simulation run (grid of n, rho, gamma, tau; fixed K or stopping rules)
+    ├── run_full_plan.sh              # full simulation plan (16 runs)
+    ├── sim_null_calibration.R        # exact conditional distribution under the global null
     │
-    ├── # --- GEUVADIS application and semi-synthetic evaluation ---
+    ├── # --- GEUVADIS ---
     ├── run_geuvadis_pipeline.sh      # end-to-end driver (stages below)
     ├── make_geuvadis_gene_list.R     # the 100 strongest EUR eGenes on chromosomes 1-7
-    ├── fetch_geuvadis_windows.sh     # disk-frugal genotype download, cis windows only
-    ├── prep_geuvadis_gene.R          # per-gene RDS: EUR/YRI split, normalized expression, four priors
+    ├── fetch_geuvadis_windows.sh     # genotype download, cis windows only
+    ├── prep_geuvadis_gene.R          # per-gene RDS: EUR/YRI split, normalized expression, priors
     ├── Benchmark_GEUVADIS.R          # --mode real (EUR discovery, YRI replication) or --mode semisynth
-    ├── add_ldaware_replication.R     # LD-aware replication rates (and their Bonferroni variant)
+    ├── add_ldaware_replication.R     # LD-aware replication in YRI
     ├── run_semisynth30.sh            # semi-synthetic evaluation on 30 windows
+    ├── run_qtltools_geuvadis100.R    # QTLtools conditional cis scan
+    ├── make_qtltools_eval.R          # QTLtools selections scored like the other methods
     │
-    ├── # --- re-running a subset of methods after a code change ---
-    ├── rerun_from_config.R           # re-run with the configuration stored in a result file
-    ├── merge_fixed_methods.R         # merge the recomputed methods into the original result file
+    ├── # --- tables and figures ---
+    ├── make_full_plan_tables.R       # Tables 4-6 and S1-S11
+    ├── make_geuvadis_plan_tables.R   # Tables 7-11, S14 and S15
+    ├── figure_premium_vs_n.R         # Figure 1
+    ├── figure_premium_by_prior.R     # Figure S1
+    ├── make_tab_timing.R             # Table S13
+    ├── make_geuvadis_cis.R           # Table S16
+    ├── figure_budget_curve.R         # Figure S2
+    ├── make_tab_geuvadis_r2.R        # Table S17
     │
-    ├── # --- figures and LaTeX tables (read results_*.rds -> Figure_*.pdf, tab_*.tex) ---
-    ├── figure_premium_vs_n.R         # gain-vs-n figure (file names keep the premium_vs_n stem)
-    ├── regen_sim_tables.R            # regenerate every simulation and GEUVADIS table from result files
-    ├── make_scenario_tables.R        # four-prior-scenario tables (AR(1) m = 5,000, locus, stopping rules)
-    ├── make_tab_timing.R             # timing-table rows from a GEUVADIS real-mode result
-    ├── fill_geuvadis_tables.R        # GEUVADIS tables (fixed K, adaptive, permutation BIC, exact-variant, Bonferroni, semi-synthetic, timing)
-    ├── compute_pairwise_pi_geuvadis.R  # pairwise probability of superiority across the GEUVADIS genes
-    │
-    ├── # --- independent validation of the exact prior integrals ---
-    ├── exact_multiple_funs.R         # standalone series, Gil-Pelaez inversion and Davies comparison
-    └── exact_multiple_validation.R   # accuracy comparison behind the supplement's validation table
+    ├── # --- rerunning a subset of methods ---
+    ├── rerun_from_config.R           # rerun with the configuration stored in a result file
+    └── merge_fixed_methods.R         # merge the recomputed rows into the original file
 ```
 
-> **Prior-aware CARMA (`CARMA_p`).** The single-locus simulation also runs
-> CARMA with the same per-SNP prior given to `SuSiE_prior` and `varbvs`, passed
-> as a continuous `logit(p_j)` functional annotation through CARMA's native
-> `w.list`. Because CARMA *learns* the weight of the annotation, it can exploit
-> an informative prior and also a reversed (misspecified) one, whereas the
-> proposed scores take `p_j` as given.
-
-> **Path convention.** Every script is meant to be run *from the `code/`
-> directory*; outputs (`results_*.rds`) and generated tables/figures
-> (`tab_*.tex`, `Figure_*.pdf`) are written to the repository root (one level up,
-> `../`). These generated artefacts are not tracked (see `.gitignore`); the
-> pipeline regenerates them.
+**Path convention.** Every script is run *from `code/`*. Results (`results_*.rds`),
+tables (`tab_*.tex`) and figures (`Figure_*.pdf`) are written to the repository
+root (`../`) by default. The full simulation plan writes to `../full_plan/`.
+These generated files are not tracked (see `.gitignore`).
 
 ---
 
 ## Requirements
 
-- **R ≥ 4.0**.
-- R packages: `BGLR`, `susieR`, `varbvs`, `glmnet`, `CARMA`, `MASS`, `Matrix`,
-  `mvtnorm`, `doParallel`, `foreach`, `dplyr`, `tidyr`, `ggplot2`, `scales`,
-  `statmod`, `data.table`, `duckdb`. Install them all with:
+- **R ≥ 4.0** and the packages `susieR`, `glmnet`, `MASS`, `Matrix`, `mvtnorm`,
+  `doParallel`, `foreach`, `dplyr`, `tidyr`, `ggplot2`, `scales`, `statmod`,
+  `data.table` and `duckdb`:
 
   ```bash
   Rscript install_dependencies.R
   ```
 
-- **FINEMAP** is an external command-line binary (not an R package). Install
-  FINEMAP v1.3.1 and either put it on your `PATH` or set the environment
-  variable `FINEMAP_BIN` to its full path. FINEMAP is only required for the
-  single-locus simulation (`Benchmark_Locus_Sim.R`).
-
-- The **GEUVADIS** analyses additionally need `curl`, `bcftools`, `bgzip` and
-  `tabix` (htslib) on the `PATH`, and the PolyFun per-SNP `snpvar` table (Parquet
-  files, read with `duckdb`) in the directory given by the environment variable
-  `POLYFUN_DIR` (default `../polyfun_data`).
+- The **GEUVADIS** analyses also need `curl`, `bcftools`, `bgzip` and `tabix`
+  on the `PATH`, and the PolyFun `snpvar` table (Parquet files) in the directory
+  given by `POLYFUN_DIR` (default `../polyfun_data`).
+- The QTLtools comparator needs the **QTLtools 1.3.1** binary, given by
+  `--bin`, by the `QTLTOOLS_BIN` environment variable or on the `PATH`.
 
 ### Data
 
 No genotype data are shipped. The synthetic designs are generated on the fly by
 `Generate_XY_realistic.R`. The GEUVADIS analyses use public data placed in
-`geuvadis_data/` (not tracked): the E-GEUV-1 genotypes, which
-`fetch_geuvadis_windows.sh` downloads and reduces to the cis windows, and the
-gene quantifications (`GD462.GeneQuantRPKM.50FN.samplename.resk10.txt.gz`), the
-EUR373 best cis-association file (`EUR373.gene.cis.FDR5.best.rs137.txt.gz`) and
-the 1000 Genomes sample panel, downloaded from the GEUVADIS and 1000 Genomes
-repositories (see the header of `prep_geuvadis_gene.R` for the expected files).
+`geuvadis_data/`: the E-GEUV-1 genotypes, which `fetch_geuvadis_windows.sh`
+downloads and reduces to the cis windows, the gene quantifications
+(`GD462.GeneQuantRPKM.50FN.samplename.resk10.txt.gz`), the EUR373 best
+cis-association file (`EUR373.gene.cis.FDR5.best.rs137.txt.gz`) and the 1000
+Genomes sample panel. The header of `prep_geuvadis_gene.R` lists the expected files.
 
 ---
 
 ## Reproducing the results
 
-All commands below are run from the `code/` directory. Use `--n_cores <k>` to
-parallelise. The manuscript uses `B = 50` replications for the AR(1) design,
-`B = 200` for the single-locus design and `B = 50` per window for the
-semi-synthetic evaluation, with the exact prior integrals for NaM and ExM.
+All commands are run from `code/`. Use `--n_cores <k>` to parallelize. Every
+replicate has its own seed, derived from `--seed 2026` and the cell parameters,
+so a cell gives the same data whatever the grid or the subset of methods.
 
-### 1. Synthetic AR(1) design (m = 5,000)
-
-For each prior scenario `{informative, uniform, misspecified, mixed}` and each
-`--K_mode {fixed, adaptive}`:
+### 1. Synthetic AR(1) design (Tables 4-6, S1-S11)
 
 ```bash
-Rscript Benchmark_External.R --design synthetic --m_synth 5000 --block_size 50 \
-    --rho_grid "0.8,0.95,0.98" --n_grid "500,1000" --gamma 0.6 --tau 0.2 \
-    --K_mode fixed --scenario informative --B 50 --multiple_exact TRUE \
-    --outfile ../results_bench_synth_informative.rds
-# ... repeat with --K_mode adaptive (outfile ..._adaptive.rds) and the other 3 scenarios
+bash run_full_plan.sh 28
 ```
 
-The four-scenario table with all the methods at `n` in `{80, 1000}`:
+The driver runs `Benchmark_External.R` sixteen times: n ∈ {80, 1000} × four
+prior scenarios (`informative`, `uniform`, `misspecified`, `mixed`) × two modes.
+
+- **Fixed selection size** (K = 15): τ ∈ {0.2, 0.5, 1}, the six scores and
+  SuSiE with the prior weights (L = 20 effects).
+- **Stopping rules** (τ = 0.2): the six scores, with all rules derived from one
+  path of at most 30 steps.
+
+Both modes use m = 5,000 SNPs in blocks of 50, 15 causal SNPs, ρ ∈ {0.8, 0.95, 0.98},
+γ ∈ {0.2, 0.6, 0.9} and B = 50 replicates per cell. The outputs are
+`../full_plan/results/results_full_{fixed,adaptive}_n{80,1000}_{scenario}.rds`.
+The driver is idempotent and logs to `../full_plan/logs/`.
+
+### 2. Gain against sample size (Figure 1, Figure S1)
 
 ```bash
-Rscript Benchmark_External.R --design synthetic --m_synth 5000 --block_size 50 \
-    --n_causal 15 --K_fixed 15 --K_mode fixed --placement A \
-    --rho_grid 0.8,0.95,0.98 --n_grid 80,1000 --gamma 0.6 --tau 0.2 \
-    --multiple_exact TRUE --B 50 --seed 2026 --skip_varbvs TRUE --skip_bayesc TRUE \
-    --scenario informative --outfile ../results_synth_scen_informative.rds
-# ... repeat for the other 3 scenarios
-```
-
-### 2. Finite-sample gain at small n
-
-```bash
-# the m = 5,000 design at n = 80, full gamma x tau grid, 4 scenarios x {fixed, adaptive}
-bash run_synth_n80.sh 8 80
-
-# gain-vs-n sweep for the figure (m = 1,000, 20 blocks of 50, B = 20 per n)
-Rscript Benchmark_External.R --design synthetic --m_synth 1000 --multiple_exact TRUE \
-    --rho_grid 0.95 --n_grid 50,80,150,300,600,1000 --gamma_grid 0.6 --tau_grid 0.2 \
-    --scenario informative --K_mode fixed --B 20 \
-    --skip_susie TRUE --skip_lasso TRUE --skip_bayesc TRUE --skip_varbvs TRUE \
+COMMON="--design synthetic --m_synth 1000 --block_size 50 --n_causal 15 --K_fixed 15 \
+  --K_mode fixed --gamma_grid 0.6 --tau_grid 0.2 --B 20 --seed 2026 \
+  --multiple_exact TRUE --skip_susie TRUE --skip_lasso TRUE"
+NG=50,80,150,300,600,1000
+Rscript Benchmark_External.R $COMMON --scenario informative --rho_grid 0.95 --n_grid $NG \
     --outfile ../results_synth_premium_vs_n.rds
-# (the band over rho uses the same command with --rho_grid 0.8,0.98 and
-#  --n_grid 50,80,150,300,1000, outfile ../results_synth_premium_vs_n_band.rds)
-Rscript figure_premium_vs_n.R     # -> ../Figure_premium_vs_n.pdf
+Rscript Benchmark_External.R $COMMON --scenario informative --rho_grid 0.8,0.98 \
+    --n_grid 50,80,150,300,1000 --outfile ../results_synth_premium_vs_n_band.rds
+for s in uniform misspecified; do
+  Rscript Benchmark_External.R $COMMON --scenario $s --rho_grid 0.95 --n_grid $NG \
+      --outfile ../results_synth_premium_vs_n_$s.rds
+done
 ```
 
-### 3. Single-locus design (CARMA / CARMA_p / FINEMAP)
-
-```bash
-Rscript Benchmark_Locus_Sim.R --scenario informative --K_mode fixed --B 200 \
-    --multiple_exact TRUE
-# repeat for the four scenarios x {fixed, adaptive} -> results_locus_sim_<scenario>_<mode>.rds
-# the prior-aware CARMA_p arm is included automatically; under the uniform prior
-# it falls back to plain CARMA (degenerate annotation).
-```
-
-If the `CARMA_p` arm is regenerated on its own, merge it back into the eight
-`results_locus_sim_*.rds` with `Rscript merge_carma_prior_locus.R`.
-
-### 4. GEUVADIS application and semi-synthetic evaluation
+### 3. GEUVADIS application and semi-synthetic evaluation (Tables 7-11, S13-S17)
 
 ```bash
 POLYFUN_DIR=/path/to/polyfun bash run_geuvadis_pipeline.sh 7
 ```
 
-The driver is idempotent and runs, in order: the eGene list
-(`make_geuvadis_gene_list.R`), the genotype download (`fetch_geuvadis_windows.sh`),
-the per-gene RDS (`prep_geuvadis_gene.R`), the real analysis with EUR discovery and
-YRI replication (`Benchmark_GEUVADIS.R --mode real`), the LD-aware replication rates
-(`add_ldaware_replication.R`), and the semi-synthetic evaluation on 30 windows
-(`run_semisynth30.sh`). The tables are then written by
+The driver is idempotent and runs, in order:
+
+- the eGene list and the genotype download (stages 1 and 2);
+- the per-gene RDS files in `../geuvadis_rds/` (stage 3);
+- the real analysis at K = 5 with BIC (`Benchmark_GEUVADIS.R --mode real`) and the
+  LD-aware replication, which give `../results_geuvadis_real_ld.rds` (stages 4 and 4b);
+- the stopping rules for the uniform, TSS and PolyFun priors (`--criteria ALL`),
+  which give `../results_geuvadis_real_criteria.rds` (stage 4c);
+- the semi-synthetic evaluation on 30 windows (`run_semisynth30.sh`, n ∈ {80, 373},
+  B = 50), which gives `../results_geuvadis_semisynth50_*.rds` (stage 5).
+
+The QTLtools comparator (reference rows of Tables 11, S14 and S15):
 
 ```bash
-Rscript fill_geuvadis_tables.R
-Rscript compute_pairwise_pi_geuvadis.R --prior tss --out ../tab_pi_geuvadis.tex
+Rscript run_qtltools_geuvadis100.R --n_cores 3 --out ../results_qtltools_geuvadis.rds
+Rscript make_qtltools_eval.R --out ../results_qtltools_eval.rds
 ```
 
-### 5. Robustness checks
+The runtimes of Table S13 come from a separate real-mode run with one BLAS thread
+and three workers (Apple M1, 8 GB):
 
 ```bash
-Rscript Robustness_Checks.R   # exact versus Monte-Carlo scores and greedy penalty under extreme LD
+OMP_NUM_THREADS=1 OPENBLAS_NUM_THREADS=1 Rscript Benchmark_GEUVADIS.R --mode real \
+    --rds_dir ../geuvadis_rds --multiple_exact TRUE --K_fixed 5 --adaptive TRUE \
+    --skip_lasso TRUE --n_cores 3 --outfile ../results_geuvadis_real_timing.rds
 ```
 
-### 6. Re-running a subset of methods after a code change
+### 4. Tables and figures
 
-`rerun_from_config.R` re-runs a script with the configuration stored in an
+`OUT` is any output directory.
+
+```bash
+OUT=../tables; mkdir -p $OUT
+# synthetic AR(1) design
+Rscript make_full_plan_tables.R --plan_dir ../full_plan --out $OUT        # Tables 4-6, S1-S11
+Rscript figure_premium_vs_n.R                                           # Figure 1 (../Figure_premium_vs_n.pdf)
+Rscript figure_premium_by_prior.R --out $OUT/Figure_premium_by_prior.pdf  # Figure S1
+Rscript sim_null_calibration.R --out $OUT/tab_null_calibration.tex        # Table S12
+# GEUVADIS
+Rscript make_geuvadis_plan_tables.R --results ../results_geuvadis_real_ld.rds \
+    --criteria ../results_geuvadis_real_criteria.rds --qtl ../results_qtltools_eval.rds \
+    --rds_dir ../geuvadis_rds --semisynth .. --out $OUT                   # Tables 7-11, S14, S15
+Rscript make_tab_timing.R --in ../results_geuvadis_real_timing.rds \
+    --out $OUT/tab_timing.tex                                             # Table S13
+Rscript make_geuvadis_cis.R --out $OUT/tab_geuvadis_ci.tex                # Table S16
+Rscript figure_budget_curve.R --out $OUT/Figure_budget_curve.pdf          # Figure S2
+Rscript make_tab_geuvadis_r2.R --out $OUT/tab_geuvadis_r2.tex             # Table S17
+```
+
+`sim_null_calibration.R` simulates its own data (B = 500 per sample size). Tables
+1, 2, 3 and 12 are written by hand.
+
+### 5. Rerunning a subset of methods
+
+`rerun_from_config.R` reruns a script with the configuration stored in an
 existing result file, for a subset of methods, and `merge_fixed_methods.R` puts
 the recomputed rows back into the original file. A canary method recomputed
 alongside checks that the data sets are regenerated identically.
 
 ```bash
-Rscript rerun_from_config.R --orig ../results_bench_synth_informative.rds \
-    --script Benchmark_External.R --out ../rerun/results_bench_synth_informative.rds \
-    --extra "--inhouse_only NaW,NaM,ExM --multiple_exact TRUE --skip_susie TRUE --skip_lasso TRUE --skip_bayesc TRUE --skip_varbvs TRUE"
-Rscript merge_fixed_methods.R --type external --orig ../results_bench_synth_informative.rds \
-    --new ../rerun/results_bench_synth_informative.rds --out ../merged/results_bench_synth_informative.rds \
-    --canary Naive_Wald
+Rscript rerun_from_config.R --orig ../full_plan/results/results_full_fixed_n80_uniform.rds \
+    --script Benchmark_External.R --out ../rerun/results_full_fixed_n80_uniform.rds \
+    --extra "--inhouse_only NaW,AsW,ExW,AsS --skip_susie TRUE --skip_lasso TRUE"
+Rscript merge_fixed_methods.R --type external \
+    --orig ../full_plan/results/results_full_fixed_n80_uniform.rds \
+    --new ../rerun/results_full_fixed_n80_uniform.rds \
+    --out ../merged/results_full_fixed_n80_uniform.rds --canary Naive_Wald --stamp my_fix
 ```
 
 ---
 
-## Script → manuscript output
+## Smoke run
 
-| Script | Produces |
-|--------|----------|
-| `Benchmark_External.R` | synthetic AR(1) results: main simulation tables, four-scenario table, stopping rules |
-| `run_synth_n80.sh` + `Benchmark_External.R` (gain sweep) + `figure_premium_vs_n.R` | small-`n` tables and the gain-vs-`n` figure |
-| `Benchmark_Locus_Sim.R` (+ `merge_carma_prior_locus.R`) | single-locus tables, including CARMA_p |
-| `run_geuvadis_pipeline.sh` + `fill_geuvadis_tables.R` | GEUVADIS replication tables, semi-synthetic table, timing table |
-| `compute_pairwise_pi_geuvadis.R` | pairwise probability of superiority across the GEUVADIS genes |
-| `Robustness_Checks.R` | exact versus Monte-Carlo scores, greedy-penalty check |
-
----
-
-## A convenience orchestrator
-
-`run_all.sh` runs a small, fast end-to-end **smoke** version of the pipeline to
-confirm that the installation works: an evaluation on a small synthetic locus
-(in-house methods + SuSiE/LASSO/BayesC) and the robustness checks. It does not
-reproduce the manuscript.
+`run_all.sh` runs a small synthetic AR(1) example (the six scores plus SuSiE) to
+confirm that the installation works. It does not reproduce the manuscript.
 
 ```bash
 bash run_all.sh

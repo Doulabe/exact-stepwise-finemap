@@ -79,26 +79,15 @@
   list(pkg = "foreach",     min_version = NULL,
        reason = "Companion to doParallel"),
 
-  # ----- BayesC comparator -----
-  list(pkg = "BGLR",        min_version = NULL,
-       reason = "BayesC spike-and-slab MCMC comparator"),
 
   # ----- External comparators -----
   list(pkg = "susieR",      min_version = "0.12.0",
        reason = "External fine-mapping benchmark (Wang et al. 2020)"),
-  list(pkg = "varbvs",      min_version = NULL,
-       reason = "External variational Bayesian VS (Carbonetto & Stephens 2012)"),
   list(pkg = "glmnet",      min_version = "4.0",
        reason = "LASSO baseline (Tibshirani 1996)"),
-  list(pkg = "CARMA",       min_version = NULL,
-       reason = "Locus-restricted fine-mapping comparator (Yang et al. 2023)"),
   list(pkg = "duckdb",      min_version = NULL,
        reason = "Reads the PolyFun snpvar Parquet (prep_geuvadis_gene.R)")
 )
-# Note: FINEMAP is an external command-line binary, not an R package. Install it
-# separately (v1.3.1) and put it on the PATH or set the FINEMAP_BIN environment
-# variable. It is only needed for the locus-restricted simulation and the
-# real-data locus analysis.
 
 # ----------------------------------------------------------------------------
 # 2. Inspection helpers

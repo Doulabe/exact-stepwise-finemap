@@ -8,10 +8,17 @@
 # Optimizations vs original:
 #   - compute_qr_stats() : shared QR block extracted (removes ~60 duplicated lines)
 #   - Naive_Wald         : exact closed-form solution (replaces mapply + integrate)
-#   - Asymptotic_Wald    : vectorized Gauss-Hermite quadrature
-#   - Exact_Wald         : GH quadrature with non-central dt (loop over nodes)
-#   - Asymptotic_Score   : vectorized GH quadrature (mean.Q / var.Q as matrices)
-#   - make_quad_nodes()  : GH nodes pre-computed only once outside the simulation
+#   - Asymptotic_Wald    : vectorized adaptive Gauss-Hermite quadrature
+#   - Exact_Wald         : exact closed form (scaled central t, see below)
+#   - Asymptotic_Score   : vectorized adaptive Gauss-Hermite quadrature
+#   - make_quad_nodes()  : GH rule of the N(0, tau^2) prior, pre-computed once
+#
+# Correction of 2026-12-09: the single-SNP prior integrals used a fixed 30-node
+# Gauss-Hermite rule centred on the prior N(0, tau^2). The integrand peaks with
+# width ~ 1/sqrt(n(1-rho)) in lambda, so that rule lost accuracy when
+# tau*sqrt(n) was large (log marginal error 0.6 at n=1000, tau=0.2, and up to
+# 38 at n=1000, tau=1). ExW now uses its closed form and AsW/AsS an adaptive
+# rule recentred on the integrand; results at n <= 150, tau = 0.2 are unchanged.
 # ==============================================================================
 
 library(MASS)
@@ -133,68 +140,97 @@ naive_wald_marginal <- function(Z_vector, rho_vector, n, tau) {
   dnorm(Z_vector, mean = 0, sd = sd_marginal)
 }
 
-#' Marginal likelihood — Asymptotic Wald (Gauss-Hermite)
-#' @description ∫ dnorm(Z|mean.Z, √var.Z) × dnorm(λ|0,τ) dλ
-#'   Approximated by GH quadrature : O(n_nodes × m_cand) matrix operations.
-#' @param gh List produced by make_quad_nodes().
-asymptotic_wald_marginal_gh <- function(Z_vector, rho_vector, n, gh) {
-  nodes   <- gh$nodes
-  weights <- gh$weights
-  m_cand  <- length(Z_vector)
+#' Prior standard deviation encoded in a rule from make_quad_nodes()
+#' @description The rule integrates polynomials of degree 2 exactly, so the
+#'   second moment of its nodes is tau^2.
+gh_tau <- function(gh) sqrt(sum(gh$weights * gh$nodes^2))
 
-  mean_mat <- outer(nodes, sqrt(n * (1 - rho_vector)))
-  var_mat  <- 1 + 0.5 * outer(nodes^2, (1 - rho_vector))
-  Z_mat    <- matrix(Z_vector, nrow = length(nodes), ncol = m_cand, byrow = TRUE)
-
-  lik_mat  <- dnorm(Z_mat, mean = mean_mat, sd = sqrt(var_mat))
-  lik_mat[!is.finite(lik_mat)] <- 0
-
-  as.vector(weights %*% lik_mat)
-}
-
-#' Marginal likelihood — Exact Wald (Gauss-Hermite with non-central t)
-#' @description ∫ dt(Z|df, ncp=λ√(n(1-ρ))) × dnorm(λ|0,τ) dλ
-#'   Note : dt() does not accept a vectorized ncp — loop over n_nodes (not over m_cand).
-#'   Gain : m_cand / n_nodes calls vs m_cand in the original.
-#' @param k Current step (df = n - k - 1).
-exact_wald_marginal_gh <- function(Z_vector, rho_vector, n, k, gh) {
-  nodes   <- gh$nodes
-  weights <- gh$weights
-  m_cand  <- length(Z_vector)
-  df      <- n - k - 1L
-
-  ncp_mat <- outer(nodes, sqrt(n * (1 - rho_vector)))  # (n_nodes × m_cand)
-  lik_mat <- matrix(0, nrow = length(nodes), ncol = m_cand)
-
-  for (i in seq_along(nodes)) {
-    vals <- dt(Z_vector, df = df, ncp = ncp_mat[i, ])
-    vals[!is.finite(vals)] <- 0
-    lik_mat[i, ] <- vals
+#' Adaptive Gauss-Hermite integral of L(λ) × dnorm(λ|0,τ) over λ
+#' @description Each candidate gets its own rule, centred at mu and scaled by
+#'   sigma: ∫ g(λ) dλ = sigma ∫ g(mu + sigma x) dx, integrated against the
+#'   standard normal rule. The centre and scale are refined n_iter times by
+#'   the posterior mean and standard deviation computed with the current rule
+#'   (Naylor and Smith 1982), so the nodes follow the peak of the integrand
+#'   whatever tau * sqrt(n). Computed on the log scale for stability.
+#' @param loglik Function of a (n_nodes x m_cand) matrix of λ values (columns =
+#'   candidates) returning log L at those values.
+#' @param mu,sigma Starting centre and scale (length m_cand).
+#' @param tau Prior standard deviation.
+adaptive_gh_marginal <- function(loglik, mu, sigma, tau, n_nodes = 30L, n_iter = 3L) {
+  g   <- statmod::gauss.quad.prob(n_nodes, dist = "normal")
+  lw  <- log(g$weights) - dnorm(g$nodes, log = TRUE)
+  nn  <- length(g$nodes)
+  for (it in 0:n_iter) {
+    lam <- outer(g$nodes, sigma) + rep(mu, each = nn)
+    lg  <- loglik(lam) + dnorm(lam, 0, tau, log = TRUE) + lw
+    lg[is.na(lg)] <- -Inf
+    mx  <- lg[1L, ]                       # column maxima (faster than apply)
+    for (r in 2:nn) mx <- pmax(mx, lg[r, ])
+    ok  <- is.finite(mx)
+    w   <- exp(lg - rep(ifelse(ok, mx, 0), each = nn))
+    sw  <- colSums(w)
+    if (it == n_iter) return(ifelse(ok, exp(mx) * sw * sigma, 0))
+    w      <- w / rep(ifelse(ok & sw > 0, sw, 1), each = nn)
+    mu_new <- colSums(w * lam)
+    sd_new <- sqrt(colSums(w * (lam - rep(mu_new, each = nn))^2))
+    upd    <- ok & is.finite(mu_new) & is.finite(sd_new) & sd_new > 0
+    mu[upd] <- mu_new[upd]; sigma[upd] <- sd_new[upd]
   }
-
-  as.vector(weights %*% lik_mat)
 }
 
-#' Marginal likelihood — Asymptotic Score (Gauss-Hermite)
-#' @description ∫ dnorm(Q|mean.Q, √var.Q) × dnorm(λ|0,τ) dλ
-#'   mean.Q and var.Q built via outer() — fully vectorized.
+#' Marginal likelihood — Asymptotic Wald (adaptive Gauss-Hermite)
+#' @description ∫ dnorm(Z|λ√(n(1-ρ)), √(1 + λ²(1-ρ)/2)) × dnorm(λ|0,τ) dλ
+#'   Starting rule: the normal approximation of the likelihood at λ = Z/√(n(1-ρ))
+#'   combined with the prior.
+#' @param gh List produced by make_quad_nodes() (only tau is used).
+asymptotic_wald_marginal_gh <- function(Z_vector, rho_vector, n, gh) {
+  tau  <- gh_tau(gh)
+  rho1 <- 1 - rho_vector
+  a2   <- n * rho1
+  v0   <- 1 + 0.5 * Z_vector^2 / n
+  P    <- a2 / v0 + 1 / tau^2
+  loglik <- function(lam) {
+    r1 <- rep(rho1, each = nrow(lam))
+    dnorm(rep(Z_vector, each = nrow(lam)), mean = lam * sqrt(n * r1),
+          sd = sqrt(1 + 0.5 * lam^2 * r1), log = TRUE)
+  }
+  adaptive_gh_marginal(loglik, mu = Z_vector * sqrt(a2) / v0 / P, sigma = 1 / sqrt(P),
+                       tau = tau)
+}
+
+#' Marginal likelihood — Exact Wald (closed form)
+#' @description ∫ dt(Z|df, ncp=λ√(n(1-ρ))) × dnorm(λ|0,τ) dλ = dt(Z/s|df) / s,
+#'   s² = 1 + n(1-ρ)τ²: the non-centrality is N(0, n(1-ρ)τ²), so the numerator
+#'   of the t ratio is N(0, s²) and Z/s follows a central t (the normal-prior
+#'   test-based Bayes factor of Johnson 2005).
+#' @param k Current step (df = n - k - 1).
+#' @param gh List produced by make_quad_nodes() (only tau is used).
+exact_wald_marginal_gh <- function(Z_vector, rho_vector, n, k, gh) {
+  s <- sqrt(1 + n * (1 - rho_vector) * gh_tau(gh)^2)
+  dt(Z_vector / s, df = n - k - 1L) / s
+}
+
+#' Marginal likelihood — Asymptotic Score (adaptive Gauss-Hermite)
+#' @description ∫ dnorm(Q|mean.Q(λ), √var.Q(λ)) × dnorm(λ|0,τ) dλ with
+#'   mean.Q = λ√(n(1-ρ)) / √(1+λ²(1-ρ)) and
+#'   var.Q  = (2+λ²(1-ρ)) / (2(1+λ²(1-ρ))³).
+#'   Starting rule: in s = λ√(1-ρ), mean.Q = √n s/√(1+s²) is inverted at Q
+#'   (|Q|/√n capped at 0.95) and combined with the prior.
 asymptotic_score_marginal_gh <- function(Q_vector, rho_vector, n, gh) {
-  nodes   <- gh$nodes
-  weights <- gh$weights
-  m_cand  <- length(Q_vector)
-
-  rho1_vec  <- 1 - rho_vector
-  lam2_mat  <- outer(nodes^2, rho1_vec)
-  denom_mat <- 1 + lam2_mat
-
-  mean_mat  <- outer(nodes, sqrt(n * rho1_vec)) / sqrt(denom_mat)
-  var_mat   <- pmax((2 + lam2_mat) / (2 * denom_mat^3), 1e-12)
-
-  Q_mat     <- matrix(Q_vector, nrow = length(nodes), ncol = m_cand, byrow = TRUE)
-  lik_mat   <- dnorm(Q_mat, mean = mean_mat, sd = sqrt(var_mat))
-  lik_mat[!is.finite(lik_mat)] <- 0
-
-  as.vector(weights %*% lik_mat)
+  tau  <- gh_tau(gh)
+  rho1 <- 1 - rho_vector
+  q    <- pmax(pmin(Q_vector / sqrt(n), 0.95), -0.95)
+  s0   <- q / sqrt(1 - q^2)
+  prec <- 2 * n * rho1 / (2 + s0^2)
+  P    <- prec + 1 / tau^2
+  loglik <- function(lam) {
+    r1   <- rep(rho1, each = nrow(lam))
+    lam2 <- lam^2 * r1
+    dnorm(rep(Q_vector, each = nrow(lam)), mean = lam * sqrt(n * r1) / sqrt(1 + lam2),
+          sd = sqrt(pmax((2 + lam2) / (2 * (1 + lam2)^3), 1e-12)), log = TRUE)
+  }
+  adaptive_gh_marginal(loglik, mu = 2 * n * sqrt(rho1) * s0 / (2 + s0^2) / P,
+                       sigma = 1 / sqrt(P), tau = tau)
 }
 
 
@@ -850,7 +886,7 @@ Simulation <- function(X, p_values, tau_values, a.priori, alpha, K, B, S,
     "Generate.Y", "Power_Fun",
     "make_quad_nodes", "compute_qr_stats", "compute_posterior",
     "naive_wald_marginal", "asymptotic_wald_marginal_gh",
-    "exact_wald_marginal_gh", "asymptotic_score_marginal_gh",
+    "exact_wald_marginal_gh", "asymptotic_score_marginal_gh", "gh_tau", "adaptive_gh_marginal",
     "Naive_Wald", "Asymptotic_Wald", "Exact_Wald", "Asymptotic_Score",
     "Naive_Multiple", "Exact_Multiple",
     "Fisher_MC_approximation", "Chisq_MC_approximation",

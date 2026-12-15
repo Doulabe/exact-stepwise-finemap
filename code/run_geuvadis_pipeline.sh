@@ -1,7 +1,7 @@
 #!/bin/bash
 # =============================================================================
 # run_geuvadis_pipeline.sh
-# Unattended end-to-end GEUVADIS chain for the Statistics in Medicine version:
+# Unattended end-to-end GEUVADIS chain:
 #
 #   Stage 1  eGene list + merged cis regions (top-100 FDR5 eGenes chr1-7
 #            + ERAP2)                                    [make_geuvadis_gene_list.R]
@@ -11,9 +11,12 @@
 #   Stage 3  per-gene RDS (462 samples, EUR/YRI split, INT, 4 priors)
 #                                                        [prep_geuvadis_gene.R]
 #   Stage 4  real cis-eQTL application, EUR discovery -> YRI replication,
-#            then LD-aware replication rates (and their Bonferroni variant)
+#            then LD-aware replication rates (and their Bonferroni variant),
+#            then the stopping rules (adjusted R^2, BIC, eBIC, posterior
+#            thresholds) for the uniform, TSS and PolyFun priors
 #                                                        [Benchmark_GEUVADIS.R --mode real,
-#                                                         add_ldaware_replication.R]
+#                                                         add_ldaware_replication.R,
+#                                                         Benchmark_GEUVADIS.R --criteria ALL]
 #   Stage 5  semi-synthetic evaluation on 30 windows, B=50, n in {80,373}
 #                                                        [run_semisynth30.sh]
 #
@@ -82,6 +85,19 @@ else
       --rds_dir ../geuvadis_rds --bonferroni TRUE \
       --out ../results_geuvadis_real_ld_bonf.rds >> "$LOG" 2>&1 || fail "LD-aware replication"
   ts "Stage 4b OK"
+fi
+if [ -s ../results_geuvadis_real_criteria.rds ]; then
+  ts "Stage 4c SKIP: results_geuvadis_real_criteria.rds exists"
+else
+  ts "Stage 4c: stopping rules (one path of at most 30 steps per gene and prior) ..."
+  mkdir -p ../geuvadis_data/ckpt_criteria
+  Rscript Benchmark_GEUVADIS.R --rds_dir ../geuvadis_rds --mode real \
+      --multiple_exact TRUE --tau 0.2 --K_fixed 5 --fixedK FALSE --adaptive TRUE \
+      --criteria ALL --K_threshold 30 --post_thresholds 0.5,0.95,0.99 \
+      --priors uniform,tss,polyfun --skip_susie TRUE --skip_lasso TRUE \
+      --checkpoint_dir ../geuvadis_data/ckpt_criteria --n_cores "$NC" \
+      --outfile ../results_geuvadis_real_criteria.rds >> "$LOG" 2>&1 || fail "stopping rules"
+  ts "Stage 4c OK"
 fi
 
 # ---- Stage 5: semi-synthetic evaluation (30 windows) --------------------------

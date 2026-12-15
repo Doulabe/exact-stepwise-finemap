@@ -12,15 +12,12 @@
 set -euo pipefail
 cd "$(dirname "$0")/code"
 
-echo "==> [1/2] Evaluation on a small synthetic locus (in-house + SuSiE/LASSO/BayesC) ..."
+echo "==> Small synthetic AR(1) run (six in-house scores + SuSiE) ..."
 Rscript Benchmark_External.R --design synthetic --m_synth 300 --rho_grid 0.9 \
     --gamma_grid 0.6 --tau_grid 0.2 --n_grid 500 --K_mode fixed --n_causal 5 \
-    --K_fixed 5 --scenario informative --B 3 --skip_varbvs TRUE \
+    --K_fixed 5 --scenario informative --B 3 --skip_lasso TRUE \
     --multiple_exact TRUE --outfile ../results_bench_synth_smoke.rds
 
-echo "==> [2/2] Robustness checks (exact versus Monte-Carlo scores, greedy penalty) ..."
-Rscript Robustness_Checks.R
-
 echo
-echo "Smoke run complete. Outputs were written to the repository root (../)."
+echo "Smoke run complete. Output: ../results_bench_synth_smoke.rds"
 echo "For the full results, run the per-stage commands documented in README.md."

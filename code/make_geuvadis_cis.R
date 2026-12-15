@@ -56,7 +56,11 @@ cat(sprintf("%d genes in %d regions (sizes: %s)\n", nrow(map),
 
 # ---- bootstrap over regions -------------------------------------------------
 METHODS <- c("NaW", "AsW", "ExW", "AsS", "NaM", "ExM", "SuSiE")
-PRIORS  <- c("uniform", "polyfun", "tss", "discordant")
+PRIORS  <- c("uniform", "polyfun", "tss")
+# The discordant arm is no longer reported, but it is still resampled in its
+# original position so that the seeded bootstrap stream, hence every reported
+# interval, is unchanged.
+BOOT_PRIORS <- c(PRIORS, "discordant")
 regions_of <- split(map$gene, map$region)
 R <- length(regions_of)
 
@@ -91,10 +95,10 @@ ci_diff <- function(sel, me, pr1 = "tss", pr0 = "uniform") {
     hi = unname(quantile(bs, .975, na.rm = TRUE)))
 }
 
-fmt <- function(x) sprintf("%.2f [%.2f, %.2f]", x["est"], x["lo"], x["hi"])
+fmt <- function(x) gsub("-", "$-$", sprintf("%.2f [%.2f, %.2f]", x["est"], x["lo"], x["hi"]), fixed = TRUE)
 build <- function(sel) {
   rows <- vapply(METHODS, function(me) {
-    cells <- vapply(PRIORS, function(pr) fmt(ci_cell(sel, pr, me)), "")
+    cells <- vapply(BOOT_PRIORS, function(pr) fmt(ci_cell(sel, pr, me)), "")[PRIORS]
     dd <- fmt(ci_diff(sel, me))
     paste0(me, " & ", paste(cells, collapse = " & "), " & ", dd, " \\\\")
   }, "")
@@ -103,24 +107,23 @@ build <- function(sel) {
 
 rows_fixed <- build("fixedK")
 writeLines(c(
-  "\\begin{table}[htbp]",
-  paste0("\\caption{\\textbf{Block-bootstrap confidence intervals for the LD-aware ",
-         "replication rates.} Mean LD-aware replication rate at fixed $K=5$ with $95\\%$ ",
-         "percentile intervals. Last column: per-gene difference between the TSS-proximity ",
-         "and uniform priors. The BIC-stopping analogue gives the same picture.}"),
+  "\\begin{table}[H]",
+  paste0("\\caption{\\textbf{Block-bootstrap uncertainty in GEUVADIS.} $\\hat\\mu$ at fixed ",
+         "$K=5$ with $95\\%$ percentile intervals, and per-gene difference between the TSS ",
+         "and uniform priors.}"),
   "\\label{tab:geuvadis_ci}",
   "\\centering\\scriptsize",
   "\\setlength{\\tabcolsep}{3pt}",
-  "\\begin{tabular}{lccccc}",
+  "\\begin{tabular*}{\\textwidth}{@{\\extracolsep{\\fill}}lcccc}",
   "\\toprule",
-  "\\textbf{Method} & Uniform & PolyFun & TSS & Discordant & TSS $-$ Uniform \\\\",
+  "Method & Uniform & PolyFun & TSS & TSS $-$ Uniform \\\\",
   "\\midrule",
   rows_fixed,
-  "\\bottomrule", "\\end{tabular}", "\\end{table}"), cfg$out)
+  "\\bottomrule", "\\end{tabular*}", "\\end{table}"), cfg$out)
 cat("Wrote", cfg$out, "\n\n=== BIC analogue (console only) ===\n")
 for (me in METHODS) {
   if (!nrow(tab %>% filter(selection == "BIC", method == me))) next
-  cells <- vapply(PRIORS, function(pr) fmt(ci_cell("BIC", pr, me)), "")
+  cells <- vapply(BOOT_PRIORS, function(pr) fmt(ci_cell("BIC", pr, me)), "")[PRIORS]
   cat(sprintf("%-6s %s | diff %s\n", me, paste(cells, collapse = "  "),
               fmt(ci_diff("BIC", me))))
 }

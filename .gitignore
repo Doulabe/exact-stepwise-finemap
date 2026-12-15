@@ -7,7 +7,10 @@
 
 # --- Generated figures and LaTeX table fragments ---
 Figure_*.pdf
+Rplots.pdf
 tab_*.tex
+tables/
+full_plan/
 results_*/
 *.log
 

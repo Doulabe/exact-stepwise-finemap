@@ -13,24 +13,28 @@
 # Usage (from code/):
 #   Rscript merge_fixed_methods.R --type external --orig ../results_orig/X.rds \
 #       --new ../results_rerun/X.rds --out ../results_fixed/X.rds
-#   --type : external (Benchmark_External.R), locus (Benchmark_Locus_Sim.R),
-#            geuvadis_real, geuvadis_semisynth (Benchmark_GEUVADIS.R)
+#   --type : external (Benchmark_External.R), geuvadis_real or
+#            geuvadis_semisynth (Benchmark_GEUVADIS.R)
 #   --keep_runtime TRUE keeps the original runtimes of the replaced rows
 #            (used when the rerun hardware differs from the original one).
 #   --note TEXT : description of the correction, stored with the merged rows.
+#   --stamp NAME : name of the list element recording the merge (default
+#            fix_20260928; use a new name for a later correction so that the
+#            record of the earlier one is kept, e.g. fix_20261209).
 #   --canary M : a method rerun alongside but NOT replaced (e.g. Naive_Wald or
 #            NaW, deterministic); its rows are compared with the original ones
 #            to check that the rerun regenerated exactly the same datasets.
 # =============================================================================
 suppressPackageStartupMessages(library(dplyr))
 
-cfg <- list(type = "", orig = "", new = "", out = "", keep_runtime = FALSE, canary = "", note = "")
+cfg <- list(type = "", orig = "", new = "", out = "", keep_runtime = FALSE, canary = "", note = "",
+            stamp = "fix_20260928")
 a <- commandArgs(trailingOnly = TRUE)
 for (k in names(cfg)) {
   i <- match(paste0("--", k), a)
   if (!is.na(i)) cfg[[k]] <- methods::as(a[i + 1L], class(cfg[[k]]))
 }
-stopifnot(cfg$type %in% c("external", "locus", "geuvadis_real", "geuvadis_semisynth"),
+stopifnot(cfg$type %in% c("external", "geuvadis_real", "geuvadis_semisynth"),
           file.exists(cfg$orig), file.exists(cfg$new), nzchar(cfg$out))
 
 orig <- readRDS(cfg$orig)
@@ -99,7 +103,7 @@ replace_rows <- function(o, n, key_cols) {
 }
 
 stamp <- function(obj, meths) {
-  obj$fix_20260928 <- list(
+  obj[[cfg$stamp]] <- list(
     note = if (nzchar(cfg$note)) paste("Rows of", paste(meths, collapse = ", "), "recomputed:", cfg$note)
            else paste("Rows of", paste(meths, collapse = ", "),
                       "recomputed after the 2026-09-28 code fix (AsS score statistic and",
@@ -132,25 +136,6 @@ if (cfg$type == "external") {
               F1 = mean(F1, na.rm = TRUE), FDR = mean(FDR, na.rm = TRUE),
               runtime_s = mean(runtime, na.rm = TRUE), .groups = "drop") %>%
     arrange(across(all_of(group_cols)), desc(F1))
-  orig <- stamp(orig, r$methods)
-
-} else if (cfg$type == "locus") {
-  r <- replace_rows(orig$raw, new$raw, c("b", "n", "method", "criterion"))
-  cat("locus:", basename(cfg$orig), "\n"); report(orig$raw, r$rows, r$methods)
-  orig$raw <- r$rows
-  orig$summary <- r$rows %>%
-    mutate(M = as.numeric(M), K = as.numeric(K),
-           precision = as.numeric(precision), recall = as.numeric(recall),
-           F1 = as.numeric(F1), FDR = as.numeric(FDR),
-           runtime = as.numeric(runtime), n = as.integer(n)) %>%
-    group_by(n, method, criterion) %>%
-    summarise(n_reps = dplyr::n(),
-              mean_M = mean(M, na.rm = TRUE), mean_K = mean(K, na.rm = TRUE),
-              precision = mean(precision, na.rm = TRUE),
-              recall = mean(recall, na.rm = TRUE),
-              F1 = mean(F1, na.rm = TRUE), FDR = mean(FDR, na.rm = TRUE),
-              runtime_s = mean(runtime, na.rm = TRUE), .groups = "drop") %>%
-    arrange(n, method, criterion)
   orig <- stamp(orig, r$methods)
 
 } else if (cfg$type == "geuvadis_semisynth") {

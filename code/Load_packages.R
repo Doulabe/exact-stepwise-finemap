@@ -22,7 +22,6 @@ required_libs <- c(
   "data.table", # Fast file reading (fread) and memory-efficient data handling
   "doParallel", # Parallel backend to accelerate loops and simulations
   "mvtnorm",    # Simulating data with correlation structures (Linkage Disequilibrium)
-  "BGLR",       # BayesC comparator (spike-and-slab MCMC)
   "dplyr"       # Tidy data manipulation for summarizing results
 )
 

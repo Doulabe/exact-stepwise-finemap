@@ -3,20 +3,17 @@
 # Project: exact-stepwise-finemap (Exact association-test distributions for prior-informed stepwise SNP prioritization)
 # Author: N.K. Doulabe
 #
-# Replication-versus-selection-size curve for the GEUVADIS application: mean LD-aware
-# replication rate of the first K' selected variants, K' = 1..5, for the joint
-# stepwise scores (ExM, NaM), SuSiE and LASSO, under the TSS-proximity prior
-# (LASSO is prior-free). Selections are stored in path / PIP / coefficient
-# order, so the curve needs no re-run; LASSO retains K_hat <= 5 variants at the
-# one-standard-error penalty, so its curve is computed on the first
-# min(K', K_hat) variants and plateaus at its own selection size.
+# Support-versus-selection-size curve for the GEUVADIS application: mean proportion
+# of LD-aware supported variants among the first K' selected variants, K' = 1..5, for the joint
+# stepwise scores (ExM, NaM) and SuSiE, under the TSS-proximity prior.
+# Selections are stored in path / PIP order, so the curve needs no re-run.
 #
 # Usage (from code/):
 #   Rscript figure_budget_curve.R \
-#     --results ../../server_rerun_fix_20260928/results_exact/results_geuvadis_real_ld.rds \
+#     --results ../results_geuvadis_real_ld.rds \
 #     --rds_dir ../geuvadis_rds --prior tss --out ../Figure_budget_curve.pdf
 # =============================================================================
-suppressPackageStartupMessages({library(dplyr)})
+suppressPackageStartupMessages({library(dplyr); library(ggplot2)})
 
 cfg <- list(results = "../results_geuvadis_real_ld.rds",
             rds_dir = "../geuvadis_rds",
@@ -32,7 +29,7 @@ for (k in names(cfg)) {
 res   <- readRDS(cfg$results)
 genes <- res$genes
 METH  <- c(ExM = paste0(cfg$prior, ".ExM.fixedK"), NaM = paste0(cfg$prior, ".NaM.fixedK"),
-           SuSiE = paste0(cfg$prior, ".SuSiE.fixedK"), LASSO = "none.LASSO.fixedK")
+           SuSiE = paste0(cfg$prior, ".SuSiE.fixedK"))
 
 rate <- array(NA_real_, dim = c(length(genes), length(METH), cfg$Kmax),
               dimnames = list(genes, names(METH), NULL))
@@ -60,19 +57,29 @@ for (i in seq_along(genes)) {
   }
 }
 curve <- apply(rate, c(2, 3), mean, na.rm = TRUE)
-cat("Mean LD-aware replication rate by selection size K' (prior:", cfg$prior, ")\n")
+cat("Mean proportion of supported variants by selection size K' (prior:", cfg$prior, ")\n")
 print(round(curve, 3))
 
-pdf(cfg$out, width = 5.6, height = 4.2, pointsize = 10)
-par(mar = c(4, 4, 1, 1) + 0.1)
-cols <- c(ExM = "#D55E00", NaM = "#E69F00", SuSiE = "#0072B2", LASSO = "#009E73")
-pchs <- c(ExM = 16, NaM = 17, SuSiE = 15, LASSO = 18)
-matplot(seq_len(cfg$Kmax), t(curve), type = "o", lty = 1, lwd = 1.6,
-        pch = pchs[rownames(curve)], col = cols[rownames(curve)],
-        xlab = "Selection size K' (first K' selected variants)",
-        ylab = "Mean LD-aware replication rate", ylim = c(0.55, 0.9), xaxt = "n")
-axis(1, at = seq_len(cfg$Kmax))
-legend("topright", legend = rownames(curve), col = cols[rownames(curve)],
-       pch = pchs[rownames(curve)], lty = 1, lwd = 1.6, bty = "n")
-invisible(dev.off())
+cols <- c(ExM = "#D55E00", NaM = "#E69F00", SuSiE = "#0072B2")
+shps <- c(ExM = 16, NaM = 17, SuSiE = 15)
+cd <- data.frame(method = factor(rep(rownames(curve), times = cfg$Kmax), levels = names(cols)),
+                 K = rep(seq_len(cfg$Kmax), each = nrow(curve)),
+                 rate = as.vector(curve))
+
+# Same ggplot2 style and size as Figure 1 (figure_premium_vs_n.R).
+p <- ggplot(cd, aes(K, rate, colour = method, shape = method)) +
+  geom_line(linewidth = 0.9) + geom_point(size = 2.6) +
+  scale_x_continuous(breaks = seq_len(cfg$Kmax)) +
+  scale_colour_manual(values = cols) +
+  scale_shape_manual(values = shps) +
+  labs(x = "Selection size  K'", y = "Proportion of supported variants",
+       colour = NULL, shape = NULL) +
+  theme_bw(base_size = 12) +
+  theme(legend.position = "inside",
+        legend.position.inside = c(0.02, 0.02), legend.justification = c(0, 0),
+        legend.background = element_rect(fill = alpha("white", 0.75), colour = NA),
+        plot.margin = margin(t = 6, r = 10, b = 4, l = 8),
+        axis.title.y = element_text(margin = margin(r = 6)))
+
+ggsave(cfg$out, p, width = 5.5, height = 3.6)
 cat("Wrote", cfg$out, "\n")

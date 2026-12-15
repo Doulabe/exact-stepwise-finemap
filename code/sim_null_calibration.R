@@ -3,7 +3,7 @@
 # Project: exact-stepwise-finemap (Exact association-test distributions for prior-informed stepwise SNP prioritization)
 # Author: N.K. Doulabe
 #
-# Calibration of the exact conditional laws under the global null, along a
+# Calibration of the exact conditional distributions under the global null, along a
 # data-driven selection path. At each step k, the exact conditional p-value of
 # the SELECTED candidate (the best of the m - k + 1 remaining ones) is compared
 # with that of a data-independent reference candidate evaluated given the same
@@ -78,16 +78,16 @@ rows <- vapply(steps, function(k) {
   paste0(k, " & ", paste(cells, collapse = " & "), " \\\\")
 }, "")
 writeLines(c(
-  "\\begin{table}[htbp]",
-  "\\caption{\\textbf{Conditional null calibration.} Empirical frequency of $p<0.05$ for the selected candidate and for a fixed reference candidate under exact $t$ and normal reference laws.}",
+  "\\begin{table}[H]",
+  "\\caption{\\textbf{Conditional null calibration.} Frequency of $p<0.05$ under the global null for the selected candidate (sel.) under the exact $t$ distribution and for a fixed reference candidate (ref.) under the exact $t$ and normal distributions.}",
   "\\label{tab:null_calibration}",
   "\\centering\\scriptsize",
   "\\setlength{\\tabcolsep}{3.5pt}",
-  "\\begin{tabular}{lccccccccc}", "\\toprule",
+  "\\begin{tabular*}{\\textwidth}{@{\\extracolsep{\\fill}}lccccccccc}", "\\toprule",
   paste0(" & ", paste(sprintf("\\multicolumn{3}{c}{$n=%d$}", NS), collapse = " & "), " \\\\"),
   "\\cmidrule(lr){2-4}\\cmidrule(lr){5-7}\\cmidrule(lr){8-10}",
   paste0("Step $k$", strrep(" & sel. & ref.\\ $t$ & ref.\\ $\\mathcal{N}$", length(NS)), " \\\\"),
-  "\\midrule", rows, "\\bottomrule", "\\end{tabular}", "\\end{table}"), cfg$out)
+  "\\midrule", rows, "\\bottomrule", "\\end{tabular*}", "\\end{table}"), cfg$out)
 cat("Wrote", cfg$out, "\n")
 for (nn in names(res)) cat(sprintf(
   "n=%s: ref-t p<.05 = %.3f | ref-norm p<.05 = %.3f | mean ref-t p = %.3f\n",

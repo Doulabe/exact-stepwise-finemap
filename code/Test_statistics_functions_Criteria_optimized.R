@@ -664,7 +664,7 @@ Criteria_Simulation_Table <- function(B, X, sigma, a.priori, p_values, tau_value
     "make_quad_nodes", "compute_qr_stats", "compute_posterior",
     "compute_criteria", "check_stop", "update_rss", "make_criteria_result",
     "naive_wald_marginal", "asymptotic_wald_marginal_gh",
-    "exact_wald_marginal_gh", "asymptotic_score_marginal_gh",
+    "exact_wald_marginal_gh", "asymptotic_score_marginal_gh", "gh_tau", "adaptive_gh_marginal",
     "Naive_Wald_Criteria", "Asymptotic_Wald_Criteria",
     "Exact_Wald_Criteria", "Asymptotic_Score_Criteria",
     "Naive_Multiple_Criteria", "Exact_Multiple_Criteria",

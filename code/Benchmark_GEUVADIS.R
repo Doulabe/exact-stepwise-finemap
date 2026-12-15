@@ -33,8 +33,6 @@
 #     (--n_grid). Metrics: exact-SNP M/F1 (evaluate_selection) + LD-cluster
 #     credit at |r| > --r_clust.
 #
-# Heavy comparators (varbvs / CARMA / BayesC) are deliberately left out here.
-#
 # Usage (from code/):
 #   Rscript Benchmark_GEUVADIS.R --rds ../geuvadis_data/geuvadis_ERAP2_pilot.rds \
 #       --mode real --K_fixed 5 --adaptive TRUE --outfile ../results_geuvadis_real_ERAP2.rds
@@ -72,8 +70,14 @@ cfg <- list(
   prior_scale = "primary",         # amplitude of the three-level priors:
                                    # "primary" {0.3,0.5,0.7} (as stored),
                                    # "weak" {0.4,0.5,0.6}, "strong" {0.2,0.5,0.8}
+  fixedK     = TRUE,               # FALSE: skip the fixed-K selections (adaptive only)
+  priors     = "",                 # comma-separated subset of prior arms (empty = all)
+  checkpoint_dir = "",             # one .rds per gene; existing genes are skipped
   adaptive   = TRUE,               # also run the adaptive-stopping variants
-  criteria   = "BIC",
+  criteria   = "BIC",              # "ALL": one path up to K_threshold, then the R2, BIC
+                                   # and eBIC stops and the posterior thresholds
+                                   # post_thresholds are derived from it
+  post_thresholds = "0.5,0.95,0.99",
   K_threshold= 30L,                # iteration cap for the adaptive variants
   target_prob= 0.95,
   rep_alpha  = 0.05,               # nominal level of the YRI replication test
@@ -135,6 +139,17 @@ adaptive_call <- function(fn, X, Y, pj, gh) {
                          cfg$K_threshold, cfg$target_prob, cfg$criteria))
 }
 
+# Stopping point of a shape criterion along a full path (as in
+# Benchmark_External.R): the last step before the first deterioration, which
+# mirrors check_stop() in the *_Criteria functions.
+derive_stop_k <- function(hist, want_increasing) {
+  hist <- unname(as.numeric(hist))
+  if (length(hist) <= 1L) return(length(hist))
+  diffs <- diff(hist)
+  bad <- if (want_increasing) which(diffs < 0) else which(diffs > 0)
+  as.integer(if (length(bad) == 0L) length(hist) else bad[1L])
+}
+
 # FWL residualization: remove [1, C] from the columns of M
 residualize <- function(M, C) {
   Q <- qr.Q(qr(cbind(1, as.matrix(C))))
@@ -187,6 +202,8 @@ run_real_gene <- function(gx) {
     priors <- lapply(priors, function(p) unname(lv[sprintf("%.1f", p)]))
     stopifnot(!anyNA(unlist(priors)))
   }
+  if (nzchar(cfg$priors))
+    priors <- priors[intersect(names(priors), strsplit(cfg$priors, ",", fixed = TRUE)[[1L]])]
   n <- nrow(X); n_v <- length(yv)   # exact residual dimensions (+1 for centering)
   gh <- make_quad_nodes(30L, cfg$tau)
   cat(sprintf("[%s] real mode: m=%d, n_EUR_res=%d, n_YRI_res=%d\n", gx$gene, ncol(X), n, n_v))
@@ -237,17 +254,31 @@ run_real_gene <- function(gx) {
   for (pr in names(priors)) {
     pj <- priors[[pr]]
     for (mn in names(in_house)) {
-      t0 <- Sys.time()
-      out <- tryCatch(fixedK_call(in_house[[mn]], X, y, pj, cfg$K_fixed, gh),
-                      error = function(e) { warning(mn, ": ", conditionMessage(e)); NULL })
-      if (!is.null(out)) rec(pr, mn, "fixedK", out$indices,
-                             as.numeric(difftime(Sys.time(), t0, units = "secs")))
+      if (isTRUE(cfg$fixedK)) {
+        t0 <- Sys.time()
+        out <- tryCatch(fixedK_call(in_house[[mn]], X, y, pj, cfg$K_fixed, gh),
+                        error = function(e) { warning(mn, ": ", conditionMessage(e)); NULL })
+        if (!is.null(out)) rec(pr, mn, "fixedK", out$indices,
+                               as.numeric(difftime(Sys.time(), t0, units = "secs")))
+      }
       if (isTRUE(cfg$adaptive)) {
         t0 <- Sys.time()
         out <- tryCatch(adaptive_call(in_house[[mn]], X, y, pj, gh),
                         error = function(e) { warning(mn, ": ", conditionMessage(e)); NULL })
-        if (!is.null(out)) rec(pr, mn, cfg$criteria, out$indices,
-                               as.numeric(difftime(Sys.time(), t0, units = "secs")))
+        rt <- as.numeric(difftime(Sys.time(), t0, units = "secs"))
+        if (!is.null(out) && cfg$criteria == "ALL") {
+          # One full path; each stopping rule keeps a prefix of it.
+          stops <- c(R2   = derive_stop_k(out$r_squared_adj, want_increasing = TRUE),
+                     BIC  = derive_stop_k(out$bic_values,    want_increasing = FALSE),
+                     eBIC = derive_stop_k(out$ebic_values,   want_increasing = FALSE))
+          for (crit in names(stops))
+            rec(pr, mn, crit, out$indices[seq_len(stops[[crit]])], rt)
+          for (thr in as.numeric(strsplit(cfg$post_thresholds, ",", fixed = TRUE)[[1L]])) {
+            below <- which(out$post.probs < thr)
+            k_thr <- if (length(below)) below[1L] - 1L else length(out$indices)
+            rec(pr, mn, sprintf("Post_%g", thr), out$indices[seq_len(k_thr)], rt)
+          }
+        } else if (!is.null(out)) rec(pr, mn, cfg$criteria, out$indices, rt)
       }
     }
     if (!isTRUE(cfg$skip_susie)) {
@@ -348,10 +379,15 @@ run_semisynth_gene <- function(gx) {
 # =============================================================================
 t0 <- Sys.time()
 if (cfg$mode == "real") {
-  per_gene <- mclapply(rds_files, function(f)
-    tryCatch(run_real_gene(readRDS(f)),
-             error = function(e) { message("SKIP ", f, ": ", conditionMessage(e)); NULL }),
-    mc.cores = max(1L, min(cfg$n_cores, length(rds_files))))
+  if (nzchar(cfg$checkpoint_dir)) dir.create(cfg$checkpoint_dir, showWarnings = FALSE, recursive = TRUE)
+  per_gene <- mclapply(rds_files, function(f) {
+    ck <- if (nzchar(cfg$checkpoint_dir)) file.path(cfg$checkpoint_dir, basename(f)) else ""
+    if (nzchar(ck) && file.exists(ck)) return(readRDS(ck))
+    res <- tryCatch(run_real_gene(readRDS(f)),
+                    error = function(e) { message("SKIP ", f, ": ", conditionMessage(e)); NULL })
+    if (!is.null(res) && nzchar(ck)) saveRDS(res, ck)
+    res
+  }, mc.cores = max(1L, min(cfg$n_cores, length(rds_files))))
   per_gene <- Filter(Negate(is.null), per_gene)
   if (!length(per_gene)) stop("real mode: no gene produced results.")
   tab <- do.call(rbind, lapply(per_gene, `[[`, "table"))

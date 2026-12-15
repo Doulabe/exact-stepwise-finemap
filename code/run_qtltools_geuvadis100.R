@@ -18,13 +18,13 @@
 # Usage (from code/):
 #   Rscript run_qtltools_geuvadis100.R --n_cores 3 \
 #     --out ../results_qtltools_geuvadis.rds
+#   The QTLtools binary is taken from --bin, else from the QTLTOOLS_BIN
+#   environment variable, else from the PATH.
 # =============================================================================
 suppressPackageStartupMessages({library(parallel)})
 
 cfg <- list(rds_dir = "../geuvadis_rds",
-            bin = file.path("/Users/kossi/Desktop/Dossier_these/Redaction/LMM_Gaussian_Bayesian",
-                            "cbf-lmm/research/variance_uncertainty/software_comparison",
-                            "vendor/qtltools-master/bin/QTLtools"),
+            bin = Sys.getenv("QTLTOOLS_BIN", unname(Sys.which("QTLtools"))),
             work = "", n_cores = 3L, seed = 26000L,
             out = "../results_qtltools_geuvadis.rds")
 a <- commandArgs(trailingOnly = TRUE)

@@ -24,10 +24,9 @@ export PATH="/opt/homebrew/bin:$PATH"
 BASE="http://ftp.ebi.ac.uk/pub/databases/microarray/data/experiment/GEUV/E-GEUV-1/genotypes"
 REG="geuvadis_regions.txt"
 OUT="vcf_subsets"; mkdir -p "$OUT"
-# Full VCFs live OUTSIDE the iCloud-synced Desktop tree: under disk pressure,
-# iCloud evicts large files to dataless placeholders whose reads time out
-# (bit us on chr3). /private/tmp is on the same volume and never synced.
-FULL="/private/tmp/geuvadis_full"; mkdir -p "$FULL"
+# Full VCFs are downloaded to a temporary directory (GEUVADIS_TMP, default
+# $TMPDIR or /tmp), outside any cloud-synced folder, and deleted after extraction.
+FULL="${GEUVADIS_TMP:-${TMPDIR:-/tmp}}/geuvadis_full"; mkdir -p "$FULL"
 [ -s "$REG" ] || { echo "FETCH_FAIL: missing $REG (run make_geuvadis_gene_list.R first)"; exit 1; }
 
 for c in 1 2 3 4 5 6 7; do

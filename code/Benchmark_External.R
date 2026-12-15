@@ -6,7 +6,7 @@
 # Description:
 #   Reproducible evaluation of the six proposed in-house methods
 #       (NaW, AsW, ExW, AsS, NaM, ExM)
-#   against external comparators (SuSiE, varbvs, LASSO, BayesC) on a synthetic
+#   against external comparators (SuSiE, LASSO) on a synthetic
 #   genotype matrix with a block-AR(1) LD structure (Generate_XY_realistic.R).
 #
 #   For each replication:
@@ -39,7 +39,7 @@ suppressPackageStartupMessages({
 source("Generate_XY_realistic.R")                           # synthetic AR(1) X
 source("Test_statistics_functions_optimized.R")             # in-house methods (fixed-K)
 source("Test_statistics_functions_Criteria_optimized.R")    # in-house methods (adaptive K via stopping rule)
-source("External_Comparators.R")                            # SuSiE / varbvs / LASSO
+source("External_Comparators.R")                            # SuSiE / LASSO
 
 # ------------------------------------------------------------------------------
 # 1. Configuration (override via CLI args)
@@ -70,35 +70,19 @@ config_default <- list(
   seed               = 2026L,
   # Memory-conservative default: cap at 4 cores. Each worker keeps its own
   # copy of the n x m design matrix plus the allocations made by
-  # susie/varbvs/glmnet (~2-3x X), so many workers can require several GB.
+  # susie/glmnet (~2-3x X), so many workers can require several GB.
   # Override with --n_cores when you have abundant RAM.
   n_cores            = min(parallel::detectCores() - 1L, 4L),
   outfile            = "results_benchmark_external.rds",
 
-  # ----- Method selection (run subset of comparators) -----
-  # At m ~ 5000, varbvs's variational EM can take hours per fit (the
-  # mean-field landscape has many quasi-equivalent local maxima). The flags
-  # below let the user split work:
-  #   - --skip_varbvs   : skip varbvs only (run in-house + SuSiE + LASSO)
-  #   - --only_varbvs   : run varbvs only (skip in-house + SuSiE + LASSO)
-  #   - --skip_susie    : skip SuSiE
-  #   - --skip_lasso    : skip LASSO
-  # The expected usage on a memory-bound machine: run --skip_varbvs on the
-  # main server and --only_varbvs separately for the same scenario; merge the
-  # resulting RDS at table-generation time.
-  skip_varbvs        = FALSE,
-  only_varbvs        = FALSE,
-  only_bayesc        = FALSE,                      # run ONLY BayesC (skip in-house + SuSiE +
-                                                   # varbvs + LASSO); BayesC is prior-free, so a
-                                                   # single run fills every prior scenario's table.
+  # ----- Method selection (run a subset of comparators) -----
   skip_susie         = FALSE,
   susie_L            = 10L,                        # susieR L (number of effects); must be >= the
                                                    # number of simulated causal variants for a fair
                                                    # fixed-K comparison (q = 15 -> use L >= 15)
+  skip_susie_unif    = FALSE,                      # TRUE: run SuSiE only with the prior weights
+                                                   # (under the uniform scenario the two coincide)
   skip_lasso         = FALSE,
-  skip_bayesc        = FALSE,                      # BayesC (BGLR) is the Bayesian MCMC sibling
-                                                   # of NaM/ExM and varbvs. ~3-5 min per fit at
-                                                   # m ~ 3000; set TRUE to bypass when compute-bound.
 
   # Comma-separated subset of in-house methods to run (long or short names,
   # e.g. "AsS,NaM,ExM"); empty = all six.
@@ -263,10 +247,8 @@ one_replication <- function(b, n, rho_intra, gamma_v, tau_v,
   K <- cfg$K_fixed
   results <- list()
 
-  # 3. In-house methods — skip entirely if --only_varbvs (the varbvs-only run
-  # exists for the sole purpose of producing the varbvs rows of the table).
-  in_house <- if (cfg$only_varbvs || cfg$only_bayesc) character(0L) else
-              c("Naive_Wald", "Asymptotic_Wald", "Exact_Wald",
+  # 3. In-house methods
+  in_house <- c("Naive_Wald", "Asymptotic_Wald", "Exact_Wald",
                 "Asymptotic_Score", "Naive_Multiple", "Exact_Multiple")
   if (nzchar(cfg$inhouse_only)) {
     short <- c(NaW = "Naive_Wald", AsW = "Asymptotic_Wald", ExW = "Exact_Wald",
@@ -426,15 +408,16 @@ one_replication <- function(b, n, rho_intra, gamma_v, tau_v,
 
   # 4. External comparators — adaptive setting determined by K_mode
   #    In fixed mode: top-K=K_fixed across the board.
-  #    In adaptive mode: SuSiE -> 95% credible sets, varbvs -> PIP > 0.5,
+  #    In adaptive mode: SuSiE -> 95% credible sets,
   #                      LASSO -> lambda.1se nonzero set.
   ext_label <- if (cfg$K_mode == "fixed") "K_fixed" else "natural_adaptive"
 
-  # SuSiE (uniform + informative prior) -- skip if cfg$only_varbvs or cfg$skip_susie
+  # SuSiE (uniform + informative prior) -- skip if cfg$skip_susie
   K_susie <- if (cfg$K_mode == "fixed") K else NULL
-  if (!cfg$skip_susie && !cfg$only_varbvs && !cfg$only_bayesc) {
-    s_unif <- tryCatch(run_susie(X_sub, Y, K = K_susie, L = cfg$susie_L, prior_p = NULL),
-                       error = function(e) NULL)
+  if (!cfg$skip_susie) {
+    s_unif <- if (isTRUE(cfg$skip_susie_unif)) NULL else
+      tryCatch(run_susie(X_sub, Y, K = K_susie, L = cfg$susie_L, prior_p = NULL),
+               error = function(e) NULL)
     if (!is.null(s_unif)) {
       results[["SuSiE_unif"]] <- c(
         method = "SuSiE_unif", criterion = ext_label,
@@ -455,48 +438,9 @@ one_replication <- function(b, n, rho_intra, gamma_v, tau_v,
     }
   }
 
-  # varbvs — skip if cfg$skip_varbvs (may run separately). By design, varbvs is a Bayesian method whose
-  # prior inclusion probabilities are first-class arguments; evaluating it
-  # under an artificial uniform prior would handicap it relative to its
-  # intended use, so we report only the scenario-prior variant.
-  if (!cfg$skip_varbvs && !cfg$only_bayesc) {
-  if (cfg$K_mode == "fixed") {
-    v <- tryCatch(run_varbvs(X_sub, Y, K = K, prior_p = p_j),
-                  error = function(e) NULL)
-    if (!is.null(v)) {
-      results[["varbvs"]] <- c(
-        method = "varbvs", criterion = "K_fixed",
-        b = b, n = n, rho_intra = rho_intra,
-        runtime = v$runtime,
-        evaluate_selection(v$indices, causal_idx, m)
-      )
-    }
-  } else {
-    # OPTIMISED: a single varbvs fit produces the full PIP vector; we then
-    # apply the three thresholds post-hoc rather than refit 3 times.
-    v_full <- tryCatch(
-      run_varbvs(X_sub, Y, K = NULL, prior_p = p_j, pip_threshold = 1e-12),
-      error = function(e) NULL)
-    if (!is.null(v_full)) {
-      pips <- v_full$post.probs
-      rt_share <- v_full$runtime / 3
-      for (thr in c(0.5, 0.95, 0.99)) {
-        crit_label <- sprintf("PIP_%g", thr)
-        sel <- which(pips > thr)
-        results[[paste0("varbvs_", crit_label)]] <- c(
-          method = "varbvs", criterion = crit_label,
-          b = b, n = n, rho_intra = rho_intra,
-          runtime = rt_share,
-          evaluate_selection(as.integer(sel), causal_idx, m)
-        )
-      }
-    }
-  }
-  }  # end if (!cfg$skip_varbvs)
-
-  # LASSO — skip if cfg$only_varbvs or cfg$skip_lasso.
+  # LASSO — skip if cfg$skip_lasso.
   # Top-K is only reported in fixed mode (in adaptive we use 1se only).
-  if (!cfg$skip_lasso && !cfg$only_varbvs && !cfg$only_bayesc) {
+  if (!cfg$skip_lasso) {
     if (cfg$K_mode == "fixed") {
       l_K <- tryCatch(run_lasso(X_sub, Y, K = K, lambda_rule = "1se"),
                       error = function(e) NULL)
@@ -518,40 +462,6 @@ one_replication <- function(b, n, rho_intra, gamma_v, tau_v,
         runtime = l_full$runtime,
         evaluate_selection(l_full$indices, causal_idx, m)
       )
-    }
-  }
-
-  # BayesC (BGLR spike-and-slab MCMC) -- Bayesian sibling of NaM/ExM and
-  # varbvs. Skipped if cfg$skip_bayesc or cfg$only_varbvs. In fixed mode
-  # we keep the top-K by PIP; in adaptive mode we report the three PIP
-  # thresholds {0.5, 0.95, 0.99} matched to the in-house Posterior ladder.
-  if (!cfg$skip_bayesc && !cfg$only_varbvs) {
-    bc <- tryCatch(
-      run_bayesc(X_sub, Y, K = NULL,
-                 pip_threshold = 1e-12,
-                 nIter = 1500L, burnIn = 500L),
-      error = function(e) NULL
-    )
-    if (!is.null(bc)) {
-      if (cfg$K_mode == "fixed") {
-        sel_topK <- order(bc$post.probs, decreasing = TRUE)[seq_len(min(K, m))]
-        results[["BayesC"]] <- c(
-          method = "BayesC", criterion = "K_fixed",
-          b = b, n = n, rho_intra = rho_intra,
-          runtime = bc$runtime,
-          evaluate_selection(as.integer(sel_topK), causal_idx, m)
-        )
-      } else {
-        for (thr in c(0.5, 0.95, 0.99)) {
-          sel <- which(bc$post.probs > thr)
-          results[[paste0("BayesC_PIP_", thr)]] <- c(
-            method = "BayesC", criterion = paste0("PIP_", thr),
-            b = b, n = n, rho_intra = rho_intra,
-            runtime = bc$runtime / 3,
-            evaluate_selection(as.integer(sel), causal_idx, m)
-          )
-        }
-      }
     }
   }
 
@@ -597,12 +507,12 @@ all_results <- foreach(
   i = seq_len(nrow(grid)),
   .combine = rbind,
   .errorhandling = "remove",
-  .packages = c("MASS", "stats", "Matrix", "BGLR", "mvtnorm",
-                "susieR", "varbvs", "glmnet", "statmod")
+  .packages = c("MASS", "stats", "Matrix", "mvtnorm",
+                "susieR", "glmnet", "statmod")
 ) %dopar% {
   # Aggressive GC at start of each worker iteration to prevent memory
   # creep across the (n x m) genotype-matrix copies allocated by SuSiE
-  # and varbvs during the cell run.
+  # and LASSO during the cell run.
   invisible(gc(verbose = FALSE))
   source("Generate_XY_realistic.R",                  local = TRUE)
   source("Test_statistics_functions_optimized.R",    local = TRUE)
