@@ -1,7 +1,7 @@
 # =============================================================================
 # File: install_dependencies.R
 # Project: exact-stepwise-finemap (Exact association-test distributions for prior-informed stepwise SNP prioritization)
-# Author: N.K. Doulabe (review additions)
+# Author: N.K. Doulabe
 #
 # Description:
 #   Install all R packages required to reproduce the manuscript from a clean
