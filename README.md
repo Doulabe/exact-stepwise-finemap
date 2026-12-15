@@ -103,6 +103,26 @@ These generated files are not tracked (see `.gitignore`).
 - The QTLtools comparator needs the **QTLtools 1.3.1** binary, given by
   `--bin`, by the `QTLTOOLS_BIN` environment variable or on the `PATH`.
 
+### Computational environment
+
+The tables, figures, GEUVADIS analyses and timings of the manuscript were
+produced with R 4.4.3 (2025-02-28) on macOS (Apple M1, arm64) with the package
+versions below. The full simulation plan (`run_full_plan.sh`) was run on a
+Linux compute server with the same package set, and a one-replicate check with
+the versions below reproduces the stored server selections exactly.
+
+| Package | Version | Package | Version |
+|---|---|---|---|
+| susieR | 0.14.2 | glmnet | 4.1.10 |
+| mvtnorm | 1.3.6 | statmod | 1.5.1 |
+| MASS | 7.3.65 | Matrix | 1.7.5 |
+| dplyr | 1.2.0 | tidyr | 1.3.2 |
+| ggplot2 | 4.0.2 | scales | 1.4.0 |
+| data.table | 1.18.2.1 | duckdb | 1.5.0 |
+| doParallel | 1.0.17 | foreach | 1.5.2 |
+
+External tools: QTLtools 1.3.1, bcftools, bgzip and tabix (htslib).
+
 ### Data
 
 No genotype data are shipped. The synthetic designs are generated on the fly by
