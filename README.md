@@ -1,7 +1,7 @@
-# Exact association-test distributions for prior-informed stepwise SNP prioritization
+# Stepwise SNP prioritization with biological priors and finite-sample calibration
 
-Reproducibility code for the manuscript *"Exact association-test distributions for
-prior-informed stepwise SNP prioritization"*.
+Reproducibility code for the manuscript *"Stepwise SNP prioritization with
+biological priors and finite-sample calibration"*.
 
 The method is a forward stepwise variable-selection framework for fine-mapping.
 At each step it scores every candidate SNP, conditional on the SNPs already
