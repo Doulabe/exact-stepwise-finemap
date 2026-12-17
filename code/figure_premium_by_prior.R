@@ -1,6 +1,6 @@
 # =============================================================================
 # File: figure_premium_by_prior.R
-# Project: exact-stepwise-finemap (Exact association-test distributions for prior-informed stepwise SNP prioritization)
+# Project: exact-stepwise-finemap (Stepwise SNP prioritization with biological priors and finite-sample calibration)
 # Author: N.K. Doulabe
 #
 # Companion to Figure 1 (gain of the exact Wald law against sample size):

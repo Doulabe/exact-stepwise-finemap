@@ -7,7 +7,7 @@
 #   1. complete the download if needed (curl resume; skips when local size
 #      matches the remote Content-Length),
 #   2. extract the merged cis windows of the selected genes by STREAMING
-#      (gzcat | awk on POS): the E-GEUV-1 VCFs are plain gzip, NOT BGZF, so
+#      (gzip -dc | awk on POS): the E-GEUV-1 VCFs are plain gzip, NOT BGZF, so
 #      they cannot be tabix-indexed directly (that is also why the FTP has
 #      no .tbi files),
 #   3. bgzip + tabix the small subset VCF
@@ -39,27 +39,11 @@ for c in 1 2 3 4 5 6 7; do
   fname="GEUVADIS.chr${c}.PH1PH2_465.IMPFRQFILT_BIALLELIC_PH.annotv2.genotypes.vcf.gz"
   f="$FULL/$fname"
 
-  # legacy copy in the synced folder: wait for iCloud re-materialization if
-  # dataless, then move it out; give up after 30 min and re-download instead
-  if [ -f "$fname" ] && [ ! -f "$f" ]; then
-    apparent=$(stat -f%z "$fname")
-    for i in $(seq 1 60); do
-      ondisk=$(( $(stat -f%b "$fname") * 512 ))
-      [ "$ondisk" -ge $(( apparent * 95 / 100 )) ] && break
-      brctl download "$fname" 2>/dev/null || true
-      sleep 30
-    done
-    ondisk=$(( $(stat -f%b "$fname") * 512 ))
-    if [ "$ondisk" -ge $(( apparent * 95 / 100 )) ]; then
-      mv "$fname" "$f"; echo ">>> chr$c: legacy copy recovered ($(du -h "$f" | cut -f1))"
-    else
-      echo ">>> chr$c: legacy copy still dataless after 30 min; discarding it"
-      rm -f "$fname"
-    fi
-  fi
+  # a full VCF already present in geuvadis_data/ is used instead of a new download
+  if [ -f "$fname" ] && [ ! -f "$f" ]; then mv "$fname" "$f"; fi
 
   remote=$(curl -sIL "$BASE/$fname" | awk 'tolower($1)=="content-length:"{gsub("\r","",$2); print $2}' | tail -1)
-  local_size=0; [ -f "$f" ] && local_size=$(stat -f%z "$f")
+  local_size=0; [ -f "$f" ] && local_size=$(wc -c < "$f" | tr -d ' ')
   if [ -z "$remote" ] || [ "$local_size" != "$remote" ]; then
     echo ">>> chr$c: downloading ($local_size/${remote:-?} bytes present) $(date '+%T')"
     curl -sS --retry 5 -C - -o "$f" "$BASE/$fname" || { echo "FETCH_FAIL: download chr$c"; exit 1; }
@@ -70,12 +54,12 @@ for c in 1 2 3 4 5 6 7; do
   # stream-extract the windows (plain-gzip source; single-chromosome file, so
   # filtering on POS alone is sufficient)
   echo ">>> chr$c: streaming window extraction $(date '+%T')"
-  gzcat "$f" | awk -v OFS='\t' '
+  gzip -dc "$f" | awk -v OFS='\t' '
       NR==FNR { lo[++n]=$2; hi[n]=$3; next }
       /^#/    { print; next }
       { for (i=1; i<=n; i++) if ($2>=lo[i] && $2<=hi[i]) { print; break } }
     ' "$regc" - | bgzip > "$sub" || { echo "FETCH_FAIL: extract chr$c"; exit 1; }
-  if ! gzcat "$sub" 2>/dev/null | grep -v "^#" | head -1 | grep -q .; then
+  if ! gzip -dc "$sub" 2>/dev/null | grep -v "^#" | head -1 | grep -q .; then
     echo "FETCH_FAIL: empty subset chr$c"; exit 1
   fi
   tabix -f -p vcf "$sub" || { echo "FETCH_FAIL: index subset chr$c"; exit 1; }

@@ -1,7 +1,7 @@
 #!/usr/bin/env Rscript
 # =============================================================================
 # File: Benchmark_GEUVADIS.R
-# Project: exact-stepwise-finemap (Exact association-test distributions for prior-informed stepwise SNP prioritization)
+# Project: exact-stepwise-finemap (Stepwise SNP prioritization with biological priors and finite-sample calibration)
 # Author: N.K. Doulabe
 #
 # GEUVADIS cis-eQTL driver. Consumes the per-gene RDS built by
@@ -23,8 +23,9 @@
 #       * R2_yri / R2_eur: adjusted R^2 of the selected set out-of-population
 #                          (YRI) and in-sample (EUR).
 #     Covariates (population dummies + sex) are removed from phenotype AND
-#     genotypes by FWL residualization before selection; the induced df offset
-#     (q <= 4 at n >= 87) is a documented, negligible approximation.
+#     genotypes before selection, by projection onto the orthogonal complement
+#     of the intercept and the covariates (reduce_residual). The residual
+#     degrees of freedom therefore account for the covariates exactly.
 #
 #   --mode semisynth — spike-in phenotypes on the real EUR genotypes (real cis
 #     LD), truth known. K_true causals drawn proportional to PolyFun snpvar

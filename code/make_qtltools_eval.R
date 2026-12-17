@@ -1,6 +1,6 @@
 # =============================================================================
 # File: make_qtltools_eval.R
-# Project: exact-stepwise-finemap (Exact association-test distributions for prior-informed stepwise SNP prioritization)
+# Project: exact-stepwise-finemap (Stepwise SNP prioritization with biological priors and finite-sample calibration)
 # Author: N.K. Doulabe
 #
 # Evaluates the QTLtools conditional selections (run_qtltools_geuvadis100.R)

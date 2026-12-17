@@ -1,6 +1,6 @@
 # =============================================================================
 # File: prep_geuvadis_gene.R
-# Project: exact-stepwise-finemap (Exact association-test distributions for prior-informed stepwise SNP prioritization)
+# Project: exact-stepwise-finemap (Stepwise SNP prioritization with biological priors and finite-sample calibration)
 # Author: N.K. Doulabe
 #
 # Build one RDS per gene for the GEUVADIS cis-eQTL application: cis-window
@@ -17,8 +17,10 @@
 #       (leading columns: TargetID, Gene_Symbol, Chr, Coord; Coord = TSS proxy;
 #        the ".norm" per-gene standard-normal step is NOT distributed by EBI --
 #        it is applied here as a rank-based INT, see --rank_normal)
-#     * 1000G population panel (sample / pop / super_pop / gender):
-#         integrated_call_samples_v3.20130502.ALL.panel
+#   ../data/geuvadis_panel.txt (shipped with the repository): sample, population,
+#     super-population and sex of the 462 individuals, compiled from the E-GEUV-1
+#     sample table (SDRF). The 1000 Genomes phase 3 panel cannot replace it, because
+#     17 of these individuals (15 EUR, 2 YRI) are absent from phase 3.
 #   POLYFUN_DIR (env): PolyFun snpvar parquet(s), read with duckdb
 #     (snpvar_meta.chr1_7.parquet and, for chr >= 8, snpvar_meta.chr8_22.parquet).
 #
@@ -52,7 +54,7 @@ cfg <- list(
   tss_mid    = 100000L,                # |pos-TSS| <  tss_mid  -> p = 0.5, else 0.3
   vcf_pattern= file.path(DG, "GEUVADIS.chr%s.PH1PH2_465.IMPFRQFILT_BIALLELIC_PH.annotv2.genotypes.vcf.gz"),
   expr_file  = file.path(DG, "GD462.GeneQuantRPKM.50FN.samplename.resk10.txt.gz"),
-  panel_file = file.path(DG, "integrated_call_samples_v3.20130502.ALL.panel"),
+  panel_file = "../data/geuvadis_panel.txt",
   out        = "",                     # single-gene output RDS
   out_dir    = "../geuvadis_rds"       # batch-mode output directory
 )

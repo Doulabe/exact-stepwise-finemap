@@ -40,6 +40,8 @@ Each method is evaluated at a fixed selection size and under stopping rules
 ├── LICENSE                     # MIT
 ├── install_dependencies.R      # installs all required R packages
 ├── run_all.sh                  # smoke run
+├── data/
+│   └── geuvadis_panel.txt      # population and sex of the 462 GEUVADIS individuals
 └── code/                       # all scripts (run FROM this directory)
     ├── Load_packages.R
     │
@@ -129,9 +131,14 @@ No genotype data are shipped. The synthetic designs are generated on the fly by
 `Generate_XY_realistic.R`. The GEUVADIS analyses use public data placed in
 `geuvadis_data/`: the E-GEUV-1 genotypes, which `fetch_geuvadis_windows.sh`
 downloads and reduces to the cis windows, the gene quantifications
-(`GD462.GeneQuantRPKM.50FN.samplename.resk10.txt.gz`), the EUR373 best
-cis-association file (`EUR373.gene.cis.FDR5.best.rs137.txt.gz`) and the 1000
-Genomes sample panel. The header of `prep_geuvadis_gene.R` lists the expected files.
+(`GD462.GeneQuantRPKM.50FN.samplename.resk10.txt.gz`) and the EUR373 best
+cis-association file (`EUR373.gene.cis.FDR5.best.rs137.txt.gz`). The header of
+`prep_geuvadis_gene.R` lists the expected files.
+
+The repository ships `data/geuvadis_panel.txt`, which gives the population and the
+sex of the 462 individuals (373 European, 89 Yoruba), compiled from the public
+E-GEUV-1 sample table. The 1000 Genomes phase 3 panel cannot replace it, because
+17 of these individuals are absent from phase 3.
 
 ---
 

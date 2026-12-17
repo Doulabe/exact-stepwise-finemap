@@ -1,6 +1,6 @@
 # =============================================================================
 # File: run_qtltools_geuvadis100.R
-# Project: exact-stepwise-finemap (Exact association-test distributions for prior-informed stepwise SNP prioritization)
+# Project: exact-stepwise-finemap (Stepwise SNP prioritization with biological priors and finite-sample calibration)
 # Author: N.K. Doulabe
 #
 # Native QTLtools comparator for the GEUVADIS application: the field-standard

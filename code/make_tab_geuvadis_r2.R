@@ -1,6 +1,6 @@
 # =============================================================================
 # File: make_tab_geuvadis_r2.R
-# Project: exact-stepwise-finemap (Exact association-test distributions for prior-informed stepwise SNP prioritization)
+# Project: exact-stepwise-finemap (Stepwise SNP prioritization with biological priors and finite-sample calibration)
 # Author: N.K. Doulabe
 #
 # Out-of-sample adjusted R2 of the selected sets in the YRI replication panel,

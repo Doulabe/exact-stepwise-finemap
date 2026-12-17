@@ -59,7 +59,7 @@ ts "Stage 2 OK: $NS chromosome subsets ($(du -sh "$DG/vcf_subsets" | cut -f1))"
 ts "Stage 3: preparing per-gene RDS (462 samples, INT, 4 priors) ..."
 Rscript prep_geuvadis_gene.R --genes_file "$DG/geuvadis_genes.txt" \
     --vcf_pattern "$VCF_PATTERN" \
-    --panel_file "$DG/geuvadis_panel.txt" \
+    --panel_file ../data/geuvadis_panel.txt \
     --out_dir ../geuvadis_rds >> "$LOG" 2>&1 || fail "prep"
 NR=$(ls ../geuvadis_rds/geuvadis_*.rds 2>/dev/null | wc -l | tr -d ' ')
 [ "$NR" -ge 50 ] || fail "only $NR gene RDS produced"

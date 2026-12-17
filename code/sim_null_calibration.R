@@ -1,6 +1,6 @@
 # =============================================================================
 # File: sim_null_calibration.R
-# Project: exact-stepwise-finemap (Exact association-test distributions for prior-informed stepwise SNP prioritization)
+# Project: exact-stepwise-finemap (Stepwise SNP prioritization with biological priors and finite-sample calibration)
 # Author: N.K. Doulabe
 #
 # Calibration of the exact conditional distributions under the global null, along a
@@ -8,12 +8,11 @@
 # the SELECTED candidate (the best of the m - k + 1 remaining ones) is compared
 # with that of a data-independent reference candidate evaluated given the same
 # selected set, under the exact t law and under the standard normal
-# approximation shared by the naive and asymptotic variants. The exact
-# reference p-values behave like Uniform(0,1), confirming the conditional
-# exactness; the normal-approximation reference p-values exceed the nominal
-# level at small n (the miscalibration the exact laws remove); the selected
-# p-values concentrate near zero, quantifying the selection effect that no
-# candidate-level law corrects.
+# approximation shared by the naive and asymptotic variants. The rejection rate
+# of the reference candidate is close to the nominal level under both
+# distributions at the sample sizes examined. The p-values of the selected
+# candidate concentrate near zero, which quantifies the selection effect that
+# no candidate-level distribution corrects.
 #
 # Design: AR(1) blocks (m = 1000, blocks of 50, rho = 0.95), beta = 0,
 # B = 500 data sets, K = 10 steps, n in {50, 80, 1000}. The reference candidate
